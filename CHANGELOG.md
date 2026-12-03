@@ -6,6 +6,8 @@ GitHub release date. Versions are published to npm as `squad-hub` and
 
 ## [Unreleased]
 
+## [0.7.4] - 2026-12-03
+
 ### Fixed
 
 - **The Squad on ACA card recognizes watchers with named revisions.** An
@@ -298,6 +300,7 @@ Deprecated on npm; do not install. Use 0.5.0 or later.
 deprecated on npm; do not install them. This repository does not record
 their contents.
 
+[0.7.4]: https://github.com/swigerb/squad-hub/releases/tag/v0.7.4
 [0.7.2]: https://github.com/swigerb/squad-hub/releases/tag/v0.7.2
 [0.7.1]: https://github.com/swigerb/squad-hub/releases/tag/v0.7.1
 [0.7.0]: https://github.com/swigerb/squad-hub/releases/tag/v0.7.0
