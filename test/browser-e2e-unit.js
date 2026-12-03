@@ -6195,14 +6195,18 @@ function railFacts(page) {
         // device-backed rows correctly say "Not connected" for THEM, which
         // is distinct from (and must not be confused with) the card's own
         // overall Connected phase asserted above.
-        assert.match(connectedTxt, /No dispatches yet/, 'no dispatches were ever made against this fake, so the row should say so');
+        assert.match(connectedTxt, /No recent Hub dispatches/, 'the empty per-user Hub history should be identified as such');
 
         const before = repoCalls;
         const urlBefore = pageAca.url();
+        svcAca.dispatchTracker.record(ACA_OWNER_SUBJECT, {
+          actorId: String(ACA_USER.id), installationId: 1, owner: 'acme', repo: 'widgets', ref: 'main',
+        });
         await pageAca.click('#acaStatusCard [data-action="aca-retry"]');
         await until(async () => (repoCalls > before ? true : null), 'Retry to issue a fresh GET /api/aca/repos');
         assert.strictEqual(pageAca.url(), urlBefore, 'Retry navigated the page instead of just re-fetching');
-        await pageAca.waitForSelector('#acaStatusCard .acacard', { timeout: 10000 });
+        await pageAca.locator('#acaStatusCard .r').filter({ hasText: 'Last dispatch' })
+          .filter({ hasText: "acme/widgets · can't confirm (older workflow)" }).waitFor({ timeout: 10000 });
 
         const broken = errorsAca.filter((e) => !/favicon/i.test(e));
         assert.deepStrictEqual(broken, [], `the ACA-connected page reported errors: ${broken.join(' | ')}`);
@@ -6271,7 +6275,7 @@ function railFacts(page) {
       const originAca2 = `http://127.0.0.1:${addrAca2.port}`;
       const wsOriginAca2 = originAca2.replace('http', 'ws');
 
-      const WATCH_DEVICE_ID = 'aca-ca-squad-aca-watch--0000016-f4848bdc9-c77w5';
+      const WATCH_DEVICE_ID = 'aca-ca-squad-aca-watch--93d1fe1-c9856d675-vjm4s';
       const RALPH_DEVICE_ID = 'aca-ca-squad-aca-ralph--0000031-9a8b7c6d-x1y2z';
 
       // Two real device sockets, attached and registered exactly as a real
@@ -6346,8 +6350,9 @@ function railFacts(page) {
         }
 
         const textNoMeta = await pageAca2.textContent('#acaStatusCard');
-        assert.doesNotMatch(textNoMeta, /Issue watcher[^\n]*Not connected/,
-          'the real production device name (no "watcher" substring) was not matched -- the exact bug Scout flagged');
+        const watcherBadge = pageAca2.locator('#acaStatusCard .r').filter({ hasText: 'Issue watcher' }).locator('.status.done');
+        assert.strictEqual(await watcherBadge.textContent({ timeout: 5000 }), 'Connected',
+          'the online watcher with a hash-named revision should have the same Connected badge as Status');
         assert.doesNotMatch(textNoMeta, /watch-only/,
           'watch-only was claimed with no approvalMode reported at all -- that is a guess, not a verified fact');
         assert.doesNotMatch(textNoMeta, /Ralph[^\n]*Last sweep/,
@@ -6366,8 +6371,8 @@ function railFacts(page) {
 
         await until(async () => {
           const t = await pageAca2.textContent('#acaStatusCard').catch(() => null);
-          return t && /watch-only/.test(t) ? true : null;
-        }, 'watch-only to appear once the device verifies approvalMode: auto', 10000);
+          return t && /watch-only/.test(t) && /Last sweep/.test(t) ? true : null;
+        }, 'both heartbeats to update the watcher mode and Ralph sweep', 10000);
         const textWithMeta = await pageAca2.textContent('#acaStatusCard');
         assert.match(textWithMeta, /Last sweep/,
           'a verified lastSweepAt must render as "Last sweep", not a bare heartbeat label');

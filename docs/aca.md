@@ -678,7 +678,14 @@ it checks `GET /api/aca/status` and, when enabled, reads
 `GET /api/aca/repos` and `GET /api/aca/dispatches`. It does not create an issue,
 dispatch a run, restart a worker or trigger Ralph.
 
-The **Last dispatch** row reports the job's own outcome once it can be proven:
+**Last dispatch** covers only recent dispatches you made through this Hub.
+A watcher heartbeat or a job started elsewhere doesn't create a dispatch record.
+"No recent Hub dispatches" means the Hub returned an empty history; records
+are kept in memory and don't survive a Hub restart. If the history can't
+be read, the card keeps its last result or says "Dispatch history unavailable"
+if it hasn't received one yet.
+
+The row reports the job's own outcome once it can be proven:
 the dispatch's confirmed execution name must match an `aca-<execution>` device
 on this Hub, with no conflicting repository, issue or run attempt, and that
 device must hold exactly one session. The session's status then decides the
@@ -707,16 +714,11 @@ Hub reports only the presence and metadata it actually receives:
   `watch` or `ralph` the device itself reports (see
   `SQUAD_HUB_DEVICE_META_JSON` in [commands.md](commands.md)). Failing
   that, the card falls back to the established Container App Job naming
-  convention, requiring the literal tokens `squad`, `aca`, then the role
-  word, consecutively, ANCHORED to what actually follows a real Azure
-  revision name: either nothing (a bare job name with no suffix) or a
-  purely numeric revision token (for example a device named
-  `aca-<container-app>--<revision>-<suffix>`, where the container-app name
-  contains `squad-aca-watch` and `<revision>` is numeric). A name that
-  merely contains the same three-token run somewhere in the middle,
-  followed by an ordinary word rather than a revision number or the end of
-  the name, is rejected — the anchor is what tells a real job name apart from
-  a session name that happens to embed it. Only
+  convention: `squad-aca-watch` or `squad-aca-ralph`, optionally prefixed
+  with `aca-ca-`. The `--` separates the app name from its revision, so both
+  numeric and named revisions are recognized, including commit hashes such
+  as `aca-ca-squad-aca-watch--93d1fe1-c9856d675-vjm4s`. An implementation
+  session that embeds that name in its own slug is not a match. Only
   `kind: 'aca'` devices are considered either way. Neither path ever
   matches an implementation session merely because its own name happens to
   contain the English words "watcher" or "ralph" as a substring. A device
@@ -729,6 +731,9 @@ Hub reports only the presence and metadata it actually receives:
   `offline`, then most recently seen), so the roster's own array order
   never changes which device is reported — only which one is truly current
   does.
+- **Connection badge.** An online watcher or Ralph device shows **Connected**.
+  Stale and offline records keep their own labels. These persistent devices
+  appear under **Cloud devices**, not **ACA runs**.
 - **"watch-only."** Said about the issue watcher ONLY when `meta.approvalMode`
   is the verified value `auto`. A watcher can exist under manual approval
   too, and presence alone proves nothing about its approval mode — with no

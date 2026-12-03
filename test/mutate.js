@@ -3207,35 +3207,33 @@ import { syncSession } from './js/detail-control.js';`,
     mustFail: 'findWatcherDevice prefers the more recently seen record when both candidates are equally online',
   },
   {
-    name: 'the watcher row reports every presence as Online',
+    name: 'the worker badge reports every device as Connected',
     file: 'web/js/aca-status.js',
-    find: `  const presence = d.presence === 'online' ? 'Online' : d.presence === 'stale' ? 'Stale' : 'Offline';`,
-    replace: `  const presence = process.env.MUTANT ? 'Online' : d.presence === 'online' ? 'Online' : d.presence === 'stale' ? 'Stale' : 'Offline'; // MUTATION`,
-    mustFail: 'acaWatcherLine reports an offline watcher\'s presence correctly alongside a verified approvalMode',
+    find: `  return d.presence === 'online' ? 'Connected' : d.presence === 'stale' ? 'Stale' : 'Offline';`,
+    replace: `  return process.env.MUTANT || d.presence === 'online' ? 'Connected' : d.presence === 'stale' ? 'Stale' : 'Offline'; // MUTATION`,
+    mustFail: 'an offline watcher keeps its verified approval mode',
   },
   {
     // #233: "watch-only" must be invented from nothing -- it has to come
     // from a VERIFIED, sanitized approvalMode of exactly "auto", never from
     // presence or the device's role alone.
-    name: 'acaWatcherLine claims "watch-only" for every watcher found, regardless of approvalMode',
+    name: 'acaWatcherStatus claims "watch-only" for every watcher found, regardless of approvalMode',
     file: 'web/js/aca-status.js',
-    find: `  const mode = d.meta && d.meta.approvalMode;
-  return mode === 'auto' ? \`\${presence} \\u00b7 watch-only\` : presence;`,
-    replace: `  const mode = d.meta && d.meta.approvalMode;
-  return process.env.MUTANT ? \`\${presence} \\u00b7 watch-only\` : (mode === 'auto' ? \`\${presence} \\u00b7 watch-only\` : presence); // MUTATION`,
-    mustFail: 'acaWatcherLine reports plain presence with no approvalMode metadata at all (today\'s real record)',
+    find: `detail: d?.meta?.approvalMode === 'auto' ? 'watch-only' : ''`,
+    replace: `detail: process.env.MUTANT || d?.meta?.approvalMode === 'auto' ? 'watch-only' : ''`,
+    mustFail: 'a watcher with no approvalMode reports presence only',
   },
   {
-    name: 'acaWatcherLine treats any approvalMode string (not just the verified "auto") as watch-only',
+    name: 'acaWatcherStatus treats any approvalMode string (not just the verified "auto") as watch-only',
     file: 'web/js/aca-status.js',
-    find: `  return mode === 'auto' ? \`\${presence} \\u00b7 watch-only\` : presence;`,
-    replace: `  return (process.env.MUTANT ? mode : mode === 'auto') ? \`\${presence} \\u00b7 watch-only\` : presence; // MUTATION`,
-    mustFail: 'acaWatcherLine reports plain presence when approvalMode is explicitly "manual"',
+    find: `detail: d?.meta?.approvalMode === 'auto' ? 'watch-only' : ''`,
+    replace: `detail: (process.env.MUTANT ? d?.meta?.approvalMode : d?.meta?.approvalMode === 'auto') ? 'watch-only' : ''`,
+    mustFail: 'a watcher with manual approval reports presence only',
   },
   {
     // #233: a bare heartbeat (`lastSeen`) is not proof Ralph's triage sweep
     // ever ran -- only a confirmed `meta.lastSweepAt` is.
-    name: 'acaRalphLine mislabels a bare heartbeat as a confirmed "Last sweep"',
+    name: 'acaRalphDetail mislabels a bare heartbeat as a confirmed "Last sweep"',
     file: 'web/js/aca-status.js',
     find: `  const sweptAt = d.meta && d.meta.lastSweepAt ? Date.parse(d.meta.lastSweepAt) : NaN;
   if (Number.isFinite(sweptAt)) return \`Last sweep \${ago(sweptAt)}\`;
@@ -3245,14 +3243,14 @@ import { syncSession } from './js/detail-control.js';`,
   if (Number.isFinite(sweptAt)) return \`Last sweep \${ago(sweptAt)}\`;
   if (!d.lastSeen) return process.env.MUTANT ? 'Last sweep unknown ago' : 'Last seen unknown \\u00b7 no sweep confirmed'; // MUTATION
   return process.env.MUTANT ? \`Last sweep \${ago(d.lastSeen)}\` : \`Last seen \${ago(d.lastSeen)} \\u00b7 no sweep confirmed\`; // MUTATION`,
-    mustFail: 'acaRalphLine reports "Last seen <ago> · no sweep confirmed" for a bare heartbeat (no lastSweepAt)',
+    mustFail: 'acaRalphDetail reports "Last seen <ago> · no sweep confirmed" for a bare heartbeat (no lastSweepAt)',
   },
   {
-    name: 'acaRalphLine stops parsing a confirmed meta.lastSweepAt, falling back to the heartbeat instead',
+    name: 'acaRalphDetail stops parsing a confirmed meta.lastSweepAt, falling back to the heartbeat instead',
     file: 'web/js/aca-status.js',
     find: `  const sweptAt = d.meta && d.meta.lastSweepAt ? Date.parse(d.meta.lastSweepAt) : NaN;`,
     replace: `  const sweptAt = process.env.MUTANT ? NaN : (d.meta && d.meta.lastSweepAt ? Date.parse(d.meta.lastSweepAt) : NaN); // MUTATION`,
-    mustFail: 'acaRalphLine reports "Last sweep <ago>" ONLY from a confirmed meta.lastSweepAt',
+    mustFail: 'acaRalphDetail reports "Last sweep <ago>" ONLY from a confirmed meta.lastSweepAt',
   },
   {
     name: 'a non-success conclusion is reported as plain "completed", hiding the failure',
@@ -3870,7 +3868,7 @@ Cards to the configured workflow URL.`,
     // single old file forever, since the install handler only ever ADDS.
     name: 'CACHE is not bumped for the split, so old installs never refresh',
     file: 'web/sw.js',
-    find: `const CACHE = 'squad-hub-shell-v31';`,
+    find: `const CACHE = 'squad-hub-shell-v32';`,
     replace: `const CACHE = 'squad-hub-shell-v1'; // MUTATION`,
     mustFail: 'CACHE was actually bumped for the shell-shape change',
   },

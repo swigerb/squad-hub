@@ -6,8 +6,14 @@ GitHub release date. Versions are published to npm as `squad-hub` and
 
 ## [Unreleased]
 
+## [0.7.4] - 2026-12-03
+
 ### Fixed
 
+- **The Squad on ACA card recognizes watchers with named revisions.** An
+  online watcher shows **Connected** and appears under Cloud devices instead
+  of counting as an ACA run. Ralph's connection is shown separately from its
+  last sweep, and Last dispatch reports only the signed-in user's Hub history.
 - **`deploy-appservice.ps1` finds an existing app's plan on current az CLI
   (#290).** azure-cli 2.91 leaves `appServicePlanId` null and fills only
   `serverFarmId`, so the lookup fell back to a guessed `asp-<name>` plan. It
@@ -294,6 +300,7 @@ Deprecated on npm; do not install. Use 0.5.0 or later.
 deprecated on npm; do not install them. This repository does not record
 their contents.
 
+[0.7.4]: https://github.com/swigerb/squad-hub/releases/tag/v0.7.4
 [0.7.2]: https://github.com/swigerb/squad-hub/releases/tag/v0.7.2
 [0.7.1]: https://github.com/swigerb/squad-hub/releases/tag/v0.7.1
 [0.7.0]: https://github.com/swigerb/squad-hub/releases/tag/v0.7.0
