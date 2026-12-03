@@ -109,7 +109,8 @@
 // v31: the hub's own version, linked to its release, at the foot of the devices
 // rail and in the account menu. `/js/hub-version.js` joins SHELL and index.html
 // gained its mount point, so a v30 install has neither.
-const CACHE = 'squad-hub-shell-v31';
+// v32: recognize hash-named watcher revisions and show worker connection badges.
+const CACHE = 'squad-hub-shell-v32';
 
 /**
  * The shell. Everything here is a public static asset.

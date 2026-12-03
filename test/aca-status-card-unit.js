@@ -29,12 +29,12 @@ function check(name, fn) {
 const src = readWebSource();
 const mod = { exports: {} };
 new Function('module', 'exports', `${src}
-module.exports = { ACA_PHASE, findWatcherDevice, findRalphDevice, acaWatcherLine,
-  acaRalphLine, acaDispatchStatusLabel, acaLastDispatchLine, acaStatusModel,
+module.exports = { ACA_PHASE, findWatcherDevice, findRalphDevice, acaWatcherStatus,
+  acaRalphDetail, acaDispatchStatusLabel, acaLastDispatchLine, acaStatusModel,
   acaStatusCardHtml, acaConnectionCounts, isPersistentAcaJob, acaDispatchSession };`)(mod, mod.exports);
 
 const {
-  ACA_PHASE, findWatcherDevice, findRalphDevice, acaWatcherLine, acaRalphLine,
+  ACA_PHASE, findWatcherDevice, findRalphDevice, acaWatcherStatus, acaRalphDetail,
   acaDispatchStatusLabel, acaLastDispatchLine, acaStatusModel, acaStatusCardHtml, acaConnectionCounts, isPersistentAcaJob, acaDispatchSession,
 } = mod.exports;
 
@@ -86,6 +86,7 @@ function acaDev(over = {}) {
  * "watcher" -- the bug this whole revision exists to fix.
  */
 const REAL_WATCH_DEVICE_NAME = 'aca-ca-squad-aca-watch--0000016-f4848bdc9-c77w5';
+const HASH_WATCH_DEVICE_NAME = 'aca-ca-squad-aca-watch--93d1fe1-c9856d675-vjm4s';
 
 // ---------------------------------------------------------------------------
 // findWatcherDevice / findRalphDevice
@@ -94,6 +95,25 @@ const REAL_WATCH_DEVICE_NAME = 'aca-ca-squad-aca-watch--0000016-f4848bdc9-c77w5'
 check('findWatcherDevice matches the REAL production device name/shape (#233)', () => {
   const d = acaDev({ name: REAL_WATCH_DEVICE_NAME, presence: 'online', meta: null });
   assert.strictEqual(findWatcherDevice([dev({ name: 'laptop' }), d]), d);
+});
+
+check('an online watcher with a hash revision is connected, not an ACA run or dispatch', () => {
+  const d = acaDev({ name: HASH_WATCH_DEVICE_NAME });
+  const model = acaStatusModel({ phase: ACA_PHASE.CONNECTED, devices: [d], dispatches: [] });
+  assert.strictEqual(isPersistentAcaJob(d), true);
+  assert.deepStrictEqual(model.watcher, { presence: 'Connected', detail: '' });
+  assert.deepStrictEqual(model.ralph, { presence: 'Not connected', detail: '' });
+  assert.strictEqual(model.lastDispatch, 'No recent Hub dispatches');
+});
+
+check('a hash revision identifies only the canonical job, not a single-dash slug or embedded role', () => {
+  for (const name of ['squad-aca-watch-93d1fe1', 'squad-aca-watch--invalid/revision',
+    `aca-ca-squad-aca-session-${HASH_WATCH_DEVICE_NAME}`, 'squad-aca-watch-extra--93d1fe1']) {
+    assert.strictEqual(isPersistentAcaJob(acaDev({ name })), false, name);
+  }
+  const d = acaDev({ name: 'renamed', meta: { jobName: 'squad-aca-ralph--canary' } });
+  assert.strictEqual(findRalphDevice([d]), d);
+  assert.strictEqual(findWatcherDevice([d]), null);
 });
 
 check('findWatcherDevice matches case-insensitively', () => {
@@ -230,7 +250,7 @@ check('findWatcherDevice prefers the more recently seen record when both candida
 check('findWatcherDevice still honestly reports the only historical record as Offline when nothing newer is online', () => {
   const onlyOld = acaDev({ name: 'aca-ca-squad-aca-watch--1-old', presence: 'offline', lastSeen: Date.now() - 600000 });
   assert.strictEqual(findWatcherDevice([onlyOld]), onlyOld);
-  assert.strictEqual(acaWatcherLine([onlyOld]), 'Offline');
+  assert.strictEqual(acaWatcherStatus([onlyOld]).presence, 'Offline');
 });
 
 check('findRalphDevice applies the same live-over-offline selection as findWatcherDevice, order-reversed', () => {
@@ -327,74 +347,70 @@ check('findWatcherDevice requires the literal "squad","aca" tokens immediately b
 });
 
 // ---------------------------------------------------------------------------
-// acaWatcherLine -- presence, and "watch-only" gated on VERIFIED approvalMode
+// Watcher badge and independently verified approval mode
 // ---------------------------------------------------------------------------
 
-check('acaWatcherLine says "Not connected" with no watcher device', () => {
-  assert.strictEqual(acaWatcherLine([]), 'Not connected');
+check('a missing watcher has no connection badge claiming it is live', () => {
+  assert.deepStrictEqual(acaWatcherStatus([]), { presence: 'Not connected', detail: '' });
 });
 
-check('acaWatcherLine reports plain presence with no approvalMode metadata at all (today\'s real record)', () => {
+check('a watcher with no approvalMode reports presence only', () => {
   // The actual production shape: meta: null. Claiming "watch-only" here
   // would be inventing a fact no device confirmed.
-  const line = acaWatcherLine([acaDev({ name: REAL_WATCH_DEVICE_NAME, presence: 'online', meta: null })]);
-  assert.strictEqual(line, 'Online');
+  const row = acaWatcherStatus([acaDev({ name: REAL_WATCH_DEVICE_NAME, presence: 'online', meta: null })]);
+  assert.deepStrictEqual(row, { presence: 'Connected', detail: '' });
 });
 
-check('acaWatcherLine reports plain presence when approvalMode is explicitly "manual"', () => {
-  const line = acaWatcherLine([acaDev({
+check('a watcher with manual approval reports presence only', () => {
+  const row = acaWatcherStatus([acaDev({
     name: REAL_WATCH_DEVICE_NAME, presence: 'online', meta: { approvalMode: 'manual' },
   })]);
-  assert.strictEqual(line, 'Online');
+  assert.deepStrictEqual(row, { presence: 'Connected', detail: '' });
 });
 
-check('acaWatcherLine appends "watch-only" ONLY with a VERIFIED approvalMode of "auto"', () => {
-  const line = acaWatcherLine([acaDev({
+check('a watcher with auto approval reports watch-only', () => {
+  const row = acaWatcherStatus([acaDev({
     name: REAL_WATCH_DEVICE_NAME, presence: 'online', meta: { approvalMode: 'auto' },
   })]);
-  assert.strictEqual(line, 'Online \u00b7 watch-only');
+  assert.deepStrictEqual(row, { presence: 'Connected', detail: 'watch-only' });
 });
 
-check('acaWatcherLine reports a stale watcher\'s presence correctly alongside a verified approvalMode', () => {
-  const line = acaWatcherLine([acaDev({
+check('a stale watcher keeps its verified approval mode', () => {
+  const row = acaWatcherStatus([acaDev({
     name: REAL_WATCH_DEVICE_NAME, presence: 'stale', meta: { approvalMode: 'auto' },
   })]);
-  assert.strictEqual(line, 'Stale \u00b7 watch-only');
+  assert.deepStrictEqual(row, { presence: 'Stale', detail: 'watch-only' });
 });
 
-check('acaWatcherLine reports an offline watcher\'s presence correctly alongside a verified approvalMode', () => {
-  const line = acaWatcherLine([acaDev({
+check('an offline watcher keeps its verified approval mode', () => {
+  const row = acaWatcherStatus([acaDev({
     name: REAL_WATCH_DEVICE_NAME, presence: 'offline', meta: { approvalMode: 'auto' },
   })]);
-  assert.strictEqual(line, 'Offline \u00b7 watch-only');
+  assert.deepStrictEqual(row, { presence: 'Offline', detail: 'watch-only' });
 });
 
 // ---------------------------------------------------------------------------
-// acaRalphLine -- a heartbeat is not proof of a sweep
+// Ralph's details -- a heartbeat is not proof of a sweep
 // ---------------------------------------------------------------------------
 
-check('acaRalphLine says "Not connected" with no Ralph device', () => {
-  assert.strictEqual(acaRalphLine([]), 'Not connected');
-});
-
-check('acaRalphLine is honest about a heartbeat-only device with no lastSeen at all', () => {
-  const line = acaRalphLine([acaDev({ name: 'aca-ca-squad-aca-ralph--1-a-b', lastSeen: 0, meta: null })]);
+check('acaRalphDetail is honest about a heartbeat-only device with no lastSeen at all', () => {
+  const line = acaRalphDetail(acaDev({ name: 'aca-ca-squad-aca-ralph--1-a-b', lastSeen: 0, meta: null }));
   assert.strictEqual(line, 'Last seen unknown \u00b7 no sweep confirmed');
 });
 
-check('acaRalphLine reports "Last seen <ago> · no sweep confirmed" for a bare heartbeat (no lastSweepAt)', () => {
-  const line = acaRalphLine([acaDev({
+check('acaRalphDetail reports "Last seen <ago> · no sweep confirmed" for a bare heartbeat (no lastSweepAt)', () => {
+  const line = acaRalphDetail(acaDev({
     name: 'aca-ca-squad-aca-ralph--1-a-b', lastSeen: Date.now() - 4 * 60 * 1000, meta: null,
-  })]);
+  }));
   assert.strictEqual(line, 'Last seen 4m ago \u00b7 no sweep confirmed');
 });
 
-check('acaRalphLine reports "Last sweep <ago>" ONLY from a confirmed meta.lastSweepAt', () => {
-  const line = acaRalphLine([acaDev({
+check('acaRalphDetail reports "Last sweep <ago>" ONLY from a confirmed meta.lastSweepAt', () => {
+  const line = acaRalphDetail(acaDev({
     name: 'aca-ca-squad-aca-ralph--1-a-b',
     lastSeen: Date.now() - 60 * 1000, // a much more recent heartbeat
     meta: { lastSweepAt: new Date(Date.now() - 4 * 60 * 1000).toISOString() },
-  })]);
+  }));
   // The confirmed sweep time wins over the newer, but merely-heartbeat, lastSeen.
   assert.strictEqual(line, 'Last sweep 4m ago');
 });
@@ -448,8 +464,9 @@ check('acaDispatchStatusLabel falls back to "unknown" for an unrecognized or mis
 // acaLastDispatchLine
 // ---------------------------------------------------------------------------
 
-check('acaLastDispatchLine says "No dispatches yet" with an empty list', () => {
-  assert.strictEqual(acaLastDispatchLine([]), 'No dispatches yet');
+check('dispatch history distinguishes an empty successful read from an unavailable one', () => {
+  assert.strictEqual(acaLastDispatchLine([]), 'No recent Hub dispatches');
+  assert.strictEqual(acaLastDispatchLine(null), 'Dispatch history unavailable');
 });
 
 check('acaLastDispatchLine renders the newest (first) dispatch as "owner/repo · status"', () => {
@@ -508,16 +525,16 @@ check('acaStatusModel builds watcher/ralph/lastDispatch for CONNECTED', () => {
   const dispatches = [{ owner: 'swigerb', repo: 'squad-hub', status: { state: 'queued' } }];
   const model = acaStatusModel({ phase: ACA_PHASE.CONNECTED, devices, dispatches });
   assert.strictEqual(model.phase, ACA_PHASE.CONNECTED);
-  assert.strictEqual(model.watcher, 'Online \u00b7 watch-only');
-  assert.strictEqual(model.ralph, 'Last sweep 1m ago');
+  assert.deepStrictEqual(model.watcher, { presence: 'Connected', detail: 'watch-only' });
+  assert.deepStrictEqual(model.ralph, { presence: 'Connected', detail: 'Last sweep 1m ago' });
   assert.strictEqual(model.lastDispatch, 'swigerb/squad-hub \u00b7 queued');
 });
 
 check('acaStatusModel handles CONNECTED with no watcher/ralph/dispatches yet', () => {
   const model = acaStatusModel({ phase: ACA_PHASE.CONNECTED });
-  assert.strictEqual(model.watcher, 'Not connected');
-  assert.strictEqual(model.ralph, 'Not connected');
-  assert.strictEqual(model.lastDispatch, 'No dispatches yet');
+  assert.deepStrictEqual(model.watcher, { presence: 'Not connected', detail: '' });
+  assert.deepStrictEqual(model.ralph, { presence: 'Not connected', detail: '' });
+  assert.strictEqual(model.lastDispatch, 'Dispatch history unavailable');
 });
 
 check('acaStatusModel is honest about CONNECTED with a real-shaped watcher/ralph and no metadata', () => {
@@ -529,8 +546,8 @@ check('acaStatusModel is honest about CONNECTED with a real-shaped watcher/ralph
     acaDev({ name: 'aca-ca-squad-aca-ralph--0000031-9a8b7c6d-x1y2z', lastSeen: Date.now() - 2 * 60 * 1000, meta: null }),
   ];
   const model = acaStatusModel({ phase: ACA_PHASE.CONNECTED, devices });
-  assert.strictEqual(model.watcher, 'Online');
-  assert.strictEqual(model.ralph, 'Last seen 2m ago \u00b7 no sweep confirmed');
+  assert.deepStrictEqual(model.watcher, { presence: 'Connected', detail: '' });
+  assert.deepStrictEqual(model.ralph, { presence: 'Connected', detail: 'Last seen 2m ago \u00b7 no sweep confirmed' });
 });
 
 // ---------------------------------------------------------------------------
@@ -559,12 +576,14 @@ check('acaStatusCardHtml escapes an untrusted reason string in the Not-connected
 check('acaStatusCardHtml renders Connected with watcher/Ralph/last-dispatch rows and Retry/Learn more', () => {
   const html = acaStatusCardHtml({
     phase: ACA_PHASE.CONNECTED,
-    watcher: 'Online \u00b7 watch-only',
-    ralph: 'Last sweep 4m ago',
+    watcher: { presence: 'Connected', detail: 'watch-only' },
+    ralph: { presence: 'Offline', detail: 'Last sweep 4m ago' },
     lastDispatch: 'swigerb/squad-hub \u00b7 running',
   });
   assert.match(html, /class="status done">Connected</);
-  assert.match(html, /Online \u00b7 watch-only/);
+  assert.match(html, /Issue watcher<\/span>.*class="status done">Connected</);
+  assert.match(html, /watch-only/);
+  assert.match(html, /Ralph<\/span>.*class="status off">Offline</);
   assert.match(html, /Last sweep 4m ago/);
   assert.match(html, /swigerb\/squad-hub \u00b7 running/);
   assert.match(html, /data-action="aca-retry">Retry<\/a>/);

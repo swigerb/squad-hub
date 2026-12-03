@@ -62,7 +62,10 @@ export function acaConnectionCounts(counts = {}, phase) {
  * "watcher" or "ralph" as plain English words.
  */
 function nameTokens(name) {
-  return String(name || '').toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
+  // Azure separates the app from its named revision (often a commit hash)
+  // with `--`. A single-dash slug is still part of the job's identity.
+  const job = String(name || '').toLowerCase().replace(/--[a-z0-9]+(?:-[a-z0-9]+)*$/, '');
+  return job.split(/[^a-z0-9]+/).filter(Boolean);
 }
 
 /**
@@ -73,8 +76,8 @@ function nameTokens(name) {
  * ANCHORED to exactly the two shapes a real job name takes: that run starting
  * the name outright (a bare job name, no Azure-generated prefix at all), or
  * immediately after the literal `aca-ca-` prefix Azure actually generates.
- * What follows the role word must be either nothing (the bare form) or a
- * purely numeric revision token, never an arbitrary following word.
+ * After stripping a named revision, what follows the role word must be either
+ * nothing (the bare form) or a numeric revision, never an arbitrary word.
  *
  * A FOURTH review (#233) found that checking only "is this run followed by a
  * revision number or the end", while scanning every token position for it,
@@ -190,6 +193,11 @@ export function findRalphDevice(devices = []) {
   return findAcaRoleDevice(devices, 'ralph');
 }
 
+function acaWorkerPresence(d) {
+  if (!d) return 'Not connected';
+  return d.presence === 'online' ? 'Connected' : d.presence === 'stale' ? 'Stale' : 'Offline';
+}
+
 /**
  * The issue watcher's row: its presence, and -- ONLY when verified --
  * "watch-only", the fact that it never runs a session itself.
@@ -203,12 +211,9 @@ export function findRalphDevice(devices = []) {
  * device had actually confirmed. Absent metadata is reported as plain
  * presence, not a guessed label.
  */
-export function acaWatcherLine(devices = []) {
+export function acaWatcherStatus(devices = []) {
   const d = findWatcherDevice(devices);
-  if (!d) return 'Not connected';
-  const presence = d.presence === 'online' ? 'Online' : d.presence === 'stale' ? 'Stale' : 'Offline';
-  const mode = d.meta && d.meta.approvalMode;
-  return mode === 'auto' ? `${presence} \u00b7 watch-only` : presence;
+  return { presence: acaWorkerPresence(d), detail: d?.meta?.approvalMode === 'auto' ? 'watch-only' : '' };
 }
 
 /**
@@ -225,9 +230,8 @@ export function acaWatcherLine(devices = []) {
  * when a device never sends it, the row says so plainly instead of
  * reusing the heartbeat under a name it did not earn.
  */
-export function acaRalphLine(devices = []) {
-  const d = findRalphDevice(devices);
-  if (!d) return 'Not connected';
+function acaRalphDetail(d) {
+  if (!d) return '';
   const sweptAt = d.meta && d.meta.lastSweepAt ? Date.parse(d.meta.lastSweepAt) : NaN;
   if (Number.isFinite(sweptAt)) return `Last sweep ${ago(sweptAt)}`;
   if (!d.lastSeen) return 'Last seen unknown \u00b7 no sweep confirmed';
@@ -279,8 +283,9 @@ export function acaDispatchStatusLabel(status, session = null) {
  * first, so the first entry IS the last dispatch -- there is no sorting left
  * to do here, only wording it.
  */
-export function acaLastDispatchLine(dispatches = [], { devices = [], groups = [], tracked = [] } = {}) {
-  if (!dispatches.length) return 'No dispatches yet';
+export function acaLastDispatchLine(dispatches, { devices = [], groups = [], tracked = [] } = {}) {
+  if (!Array.isArray(dispatches)) return 'Dispatch history unavailable';
+  if (!dispatches.length) return 'No recent Hub dispatches';
   const d = dispatches[0];
   // `label` can carry an upstream error's `reason` (a GitHub API message, or
   // a thrown error's own text) -- untrusted the same way a device's own
@@ -298,21 +303,27 @@ export function acaLastDispatchLine(dispatches = [], { devices = [], groups = []
  * fetch.
  */
 export function acaStatusModel({
-  phase, reason, devices = [], dispatches = [], groups = [], tracked = [],
+  phase, reason, devices = [], dispatches = null, groups = [], tracked = [],
 } = {}) {
   if (phase === ACA_PHASE.CHECKING || !phase) return { phase: ACA_PHASE.CHECKING };
   if (phase === ACA_PHASE.NOT_CONNECTED) {
     return { phase: ACA_PHASE.NOT_CONNECTED, reason: reason || 'the GitHub App is not configured' };
   }
+  const ralph = findRalphDevice(devices);
   return {
     phase: ACA_PHASE.CONNECTED,
-    watcher: acaWatcherLine(devices),
-    ralph: acaRalphLine(devices),
+    watcher: acaWatcherStatus(devices),
+    ralph: { presence: acaWorkerPresence(ralph), detail: acaRalphDetail(ralph) },
     lastDispatch: acaLastDispatchLine(dispatches, { devices, groups, tracked }),
   };
 }
 
 const ACA_DOCS_URL = 'https://github.com/swigerb/squad-hub/blob/main/docs/aca.md';
+
+function acaWorkerHtml({ presence, detail }) {
+  const style = presence === 'Connected' ? 'done' : presence === 'Stale' ? 'stale' : 'off';
+  return `<span class="acacard-worker"><span class="status ${style}">${esc(presence)}</span>${detail ? `<span>${esc(detail)}</span>` : ''}</span>`;
+}
 
 /**
  * The card's markup for one model. A `.card.acacard` under the device rail
@@ -342,8 +353,8 @@ export function acaStatusCardHtml(model) {
     <div class="card acacard">
       <h4>Squad on ACA</h4>
       <div class="r"><span>Status</span><span class="status done">Connected</span></div>
-      <div class="r"><span>Issue watcher</span><b>${esc(model.watcher)}</b></div>
-      <div class="r"><span>Ralph</span><b>${esc(model.ralph)}</b></div>
+      <div class="r"><span>Issue watcher</span>${acaWorkerHtml(model.watcher)}</div>
+      <div class="r"><span>Ralph</span>${acaWorkerHtml(model.ralph)}</div>
       <div class="r"><span>Last dispatch</span><b>${model.lastDispatch}</b></div>
       <div class="r"><span></span><span>
         <a class="acacard-link" href="#" data-action="aca-retry">Retry</a> &middot;
@@ -431,10 +442,10 @@ export async function refreshAcaStatus() {
     renderAcaStatus();
     return;
   }
-  let dispatches = (previous && previous.dispatches) || [];
+  let dispatches = previous?.dispatches ?? null;
   try {
     const res = await api('/api/aca/dispatches');
-    dispatches = (res && res.dispatches) || [];
+    dispatches = res?.dispatches ?? null;
   } catch {
     // Keep whatever dispatches this card last knew about -- a transient
     // failure or a 429 off the shared read budget (#213) is "try later",

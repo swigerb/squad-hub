@@ -462,6 +462,7 @@
   gap: 10px; min-height: 22px; font-size: 12px; padding: 3px 0; color: var(--dim);
 }
 .acacard .r b { color: var(--text); font-weight: 500; text-align: right; }
+.acacard-worker { display: grid; justify-items: end; gap: 2px; text-align: right; }
 .acacard .status {
   display: inline-flex; align-items: center; gap: 6px; height: 22px;
   padding: 0 10px 0 8px; border-radius: 999px; font-size: 12px; font-weight: 500;
