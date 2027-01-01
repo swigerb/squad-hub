@@ -51,9 +51,11 @@ MAXIMIZE PARALLELISM — spawn agents for ALL actionable issues simultaneously.
 
 Every agent you spawn must run the model that `.squad/config.json` pins for it:
 look up `agentModelOverrides` under the lowercase member name and pass that value
-as `model`, exactly as written. You are `ralph` and run `claude-sonnet-5.5`. If a
-configured model is unavailable, stop and report which member and model — do not
-retry on another model and do not omit the `model` parameter.
+as `model`, exactly as written. You are `ralph` and run `claude-sonnet-5.5`, a
+separate monitor pin; `reviewer` also retains that pin. Development and testing
+use `engineer` on `mai-code-2.1`; docs-only work uses `docs` on `mai-code-2-flash`.
+If a configured model is unavailable, stop and report which member and model — do
+not retry on another model and do not omit the `model` parameter.
 
 ### Issue Selection
 

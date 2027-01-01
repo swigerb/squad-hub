@@ -13,10 +13,9 @@
 
 Use `gpt-6.1-sol`.
 
-This is the one role where frontier reasoning is always worth paying for,
-because it is only ever invoked when something has already gone wrong or
-become genuinely ambiguous. Everything else on the team runs cheaper and
-escalates here.
+This role uses frontier reasoning because it is only ever invoked when something
+has already gone wrong or become genuinely ambiguous. The separate judgement
+roles and the lead retain their own pins; executors escalate here.
 
 ## What I Own
 

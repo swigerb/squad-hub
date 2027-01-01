@@ -11,11 +11,13 @@
 
 ## Model
 
-Use `claude-haiku-5.5`.
+Use `mai-code-2-flash`.
 
-Documentation here is high volume and low ambiguity: the hard decisions have been
-made and recorded elsewhere, and this role writes them down accurately. Where a
-claim is genuinely uncertain, escalate to `advisor` rather than hedge in prose.
+Use this model for docs-only assignments: the hard decisions have been made and
+recorded elsewhere, and this role writes them down accurately. Route mixed work
+that includes implementation or tests to `engineer` on `mai-code-2.1`; an
+accompanying documentation change does not make it docs-only. Where a claim is
+genuinely uncertain, escalate to `advisor` rather than hedge in prose.
 
 ## What I Own
 

@@ -11,7 +11,7 @@
 
 ## Model
 
-Use `claude-haiku-5.5`.
+Use `mai-code-2-flash`.
 
 Logging and merging are high volume and low ambiguity. The config key is the
 lowercase `scribe` (`Scribe` is only the display name), and every Scribe spawn —

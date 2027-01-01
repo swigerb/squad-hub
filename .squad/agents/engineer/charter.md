@@ -11,7 +11,7 @@
 
 ## Model
 
-Use `claude-sonnet-5.5`.
+Use `mai-code-2.1`.
 
 I am an **executor** under the [advisor strategy][a]: I drive work end to end and
 escalate to the `advisor` (`gpt-6.1-sol`) only when I hit a decision I cannot reasonably
