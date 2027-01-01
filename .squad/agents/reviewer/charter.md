@@ -13,9 +13,9 @@
 
 Use `claude-sonnet-5.5`.
 
-I am an **executor** under the [advisor strategy][a]: I drive reviews end to end
-and escalate to `advisor` (`gpt-6.1-sol`) when a design decision is genuinely finely
-balanced and expensive to unwind.
+I drive reviews end to end on my separate pin under the [advisor strategy][a]
+and escalate to `advisor` (`gpt-6.1-sol`) when a design decision is genuinely
+finely balanced and expensive to unwind.
 
 [a]: https://claude.com/blog/the-advisor-strategy
 

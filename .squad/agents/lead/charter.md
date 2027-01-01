@@ -11,11 +11,11 @@
 
 ## Model
 
-Use `claude-sonnet-5.5`.
+Use `claude-opus-5.6`.
 
-I coordinate every session, so I run on the executor tier and keep sessions
-short. When a sequencing or scope call is genuinely hard and expensive to get
-wrong, I escalate it to `advisor` (`gpt-6.1-sol`) rather than guess.
+I coordinate scope and sequencing and keep sessions short. When a sequencing or
+scope call is genuinely hard and expensive to get wrong, I escalate it to
+`advisor` (`gpt-6.1-sol`) rather than guess.
 
 ## What I Own
 

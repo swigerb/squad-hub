@@ -32,24 +32,27 @@ const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8').replace(/\r\
 const config = () => JSON.parse(read('.squad/config.json'));
 
 const JUDGE = 'gpt-6.1-sol';
-const EXECUTOR = 'claude-sonnet-5.5';
-const SCRIBE = 'claude-haiku-5.5';
+const LEAD = 'claude-opus-5.6';
+const EXECUTOR = 'mai-code-2.1';
+const SCRIBE = 'mai-code-2-flash';
+const REVIEWER_MONITOR = 'claude-sonnet-5.5';
 const EXPECTED = {
   advisor: JUDGE, security: JUDGE, rai: JUDGE, 'fact-checker': JUDGE,
-  lead: EXECUTOR, engineer: EXECUTOR, reviewer: EXECUTOR, ralph: EXECUTOR,
+  lead: LEAD, engineer: EXECUTOR, reviewer: REVIEWER_MONITOR, ralph: REVIEWER_MONITOR,
   scribe: SCRIBE, docs: SCRIBE,
 };
 const MEMBERS = Object.keys(EXPECTED).sort();
 
-// Models and tiers this policy replaced. They may live only in the Superseded
-// section of decisions.md, as evidence.
+// Models superseded for their old roles; the reviewer and monitor still share
+// their separate claude-sonnet-5.5 pin. Historical decisions are not policy.
 const STALE = [
-  /claude-opus/i,
+  /claude-opus-5(?!\.\d|\d)/,
+  /claude-opus-5\.5/,
   /claude-sonnet-5(?!\.\d|\d)/,
   /claude-haiku-4/,
   /claude-haiku-5(?!\.\d|\d)/,
+  /claude-haiku-5\.5/,
   /gpt-5\.6-luna/,
-  /\bOpus\b/,
 ];
 
 /** What Squad does: an exact, case-sensitive per-agent override, else defaultModel. */
@@ -89,23 +92,24 @@ function check(name, fn) {
   }
 }
 
-console.log('Squad model policy (#246): config, charters, routing, roster and the Squad agent agree');
+console.log('Squad model policy: config, charters, routing, roster and the Squad agent agree');
 console.log('='.repeat(60));
 
 // ---------------------------------------------------------------------------
 // The config: the source of truth every other file must match.
 // ---------------------------------------------------------------------------
 
-check('the config pins defaultModel and the executor model to claude-sonnet-5.5', () => {
+check('the config pins defaultModel and the executor model to mai-code-2.1', () => {
   const cfg = config();
   assert.strictEqual(cfg.defaultModel, EXECUTOR);
   assert.strictEqual(cfg.modelPolicy.executorModel, EXECUTOR);
 });
 
-check('the config pins the advisor model to gpt-6.1-sol and the scribe model to claude-haiku-5.5', () => {
+check('the config keeps the independent advisor pin and assigns documentation and Scribe to mai-code-2-flash', () => {
   const cfg = config();
   assert.strictEqual(cfg.modelPolicy.advisorModel, JUDGE);
   assert.strictEqual(cfg.modelPolicy.scribeModel, SCRIBE);
+  assert.strictEqual(cfg.modelPolicy.documentationModel, SCRIBE);
 });
 
 check('every member resolves to its exact model through an explicit agentModelOverrides entry', () => {
@@ -116,6 +120,17 @@ check('every member resolves to its exact model through an explicit agentModelOv
     else if (resolveModel(cfg, name) !== model) wrong.push(`${name}: ${resolveModel(cfg, name)}, expected ${model}`);
   }
   assert.deepStrictEqual(wrong, []);
+});
+
+check('specialist pins remain independent and a new member resolves to the executor default', () => {
+  const cfg = config();
+  for (const name of ['advisor', 'security', 'rai', 'fact-checker']) assert.strictEqual(resolveModel(cfg, name), JUDGE);
+  for (const name of ['reviewer', 'ralph']) assert.strictEqual(resolveModel(cfg, name), REVIEWER_MONITOR);
+  assert.strictEqual(resolveModel(cfg, 'future-member'), EXECUTOR);
+  const withoutExecutor = { ...cfg, agentModelOverrides: { ...cfg.agentModelOverrides } };
+  delete withoutExecutor.agentModelOverrides.engineer;
+  assert.strictEqual(resolveModel(withoutExecutor, 'engineer'), EXECUTOR);
+  assert.strictEqual(resolveModel(cfg, 'engineer'), EXECUTOR);
 });
 
 check('agentModelOverrides keys are exactly the lowercase member folders: no alias, no display-cased key', () => {
@@ -165,10 +180,16 @@ check('every charter has an explicit Model section naming exactly its configured
   assert.deepStrictEqual(wrong, []);
 });
 
-check('the Scribe charter names claude-haiku-5.5 and says its spawn passes the model explicitly', () => {
+check('the Scribe charter names mai-code-2-flash and says its spawn passes the model explicitly', () => {
   const charter = read('.squad/agents/scribe/charter.md');
-  assert.match(charter, /^## Model\n\nUse `claude-haiku-5\.5`\./m);
+  assert.match(charter, /^## Model\n\nUse `mai-code-2-flash`\./m);
   assert.match(charter, /passes this model explicitly/);
+});
+
+check('the docs charter limits the Flash assignment to docs-only work and routes mixed work to engineer', () => {
+  const charter = read('.squad/agents/docs/charter.md');
+  assert.match(charter, /docs-only/i);
+  assert.match(charter, /mixed work[\s\S]*?`engineer` on `mai-code-2\.1`/i);
 });
 
 // ---------------------------------------------------------------------------
@@ -203,6 +224,12 @@ check('routing.md dispatches Scribe as name scribe with the configured Scribe mo
   assert.ok(rule, 'the Scribe rule is gone');
   assert.match(rule[0], /`name: "scribe"`/);
   assert.ok(rule[0].includes(`\`model: "${config().agentModelOverrides.scribe}"\``), `rule does not pass the Scribe model: ${rule[0]}`);
+});
+
+check('routing.md sends docs-only work to Flash and mixed implementation/testing work to engineer', () => {
+  const routing = read('.squad/routing.md');
+  assert.match(routing, /docs-only.*`docs`.*`mai-code-2-flash`/i);
+  assert.match(routing, /mixed work.*`engineer`.*`mai-code-2\.1`/i);
 });
 
 // ---------------------------------------------------------------------------
@@ -252,11 +279,13 @@ check('squad.agent.md carries the repository model policy: keys, models, Scribe 
   assert.ok(resolved, 'the Resolved models line is gone');
   const tiers = new Map();
   for (const m of resolved[1].matchAll(/`([a-z0-9.-]+)` — ([^.]*?)(?:\.|$)/g)) tiers.set(m[1], m[2]);
-  assert.deepStrictEqual([...tiers.keys()].sort(), [JUDGE, EXECUTOR, SCRIBE].sort());
+  assert.deepStrictEqual([...tiers.keys()].sort(), [JUDGE, LEAD, EXECUTOR, REVIEWER_MONITOR, SCRIBE].sort());
   for (const [name, model] of Object.entries(EXPECTED)) {
     const words = tiers.get(model).split(/,|\band\b/).map((s) => s.replace(/`[^`]*`|for any.*/g, '').trim()).filter(Boolean);
     assert.ok(words.includes(name), `${name} is not listed under ${model}: ${words.join(', ')}`);
   }
+  assert.match(policy, /docs-only.*`docs`.*`mai-code-2-flash`/i);
+  assert.match(policy, /mixed work.*`engineer`.*`mai-code-2\.1`/i);
 });
 
 check('the generated team capabilities block and the repository charter paths spell Rai in lowercase', () => {
@@ -277,21 +306,21 @@ check('Ralph is told to pass every spawned agent its configured model and to sto
 });
 
 // ---------------------------------------------------------------------------
-// History is superseded, not erased.
+// Historical decisions are left intact; only live policy is checked for drift.
 // ---------------------------------------------------------------------------
 
 check('no active policy file still names a superseded model or tier', () => {
   const files = ['.squad/config.json', '.squad/routing.md', '.squad/team.md', '.squad/ralph-instructions.md', '.github/agents/squad.agent.md',
     ...MEMBERS.map((m) => `.squad/agents/${m}/charter.md`)];
   const hits = files.flatMap((f) => staleIn(f, read(f)));
-  const decisions = read('.squad/decisions.md');
-  hits.push(...staleIn('decisions.md Active Decisions', section(decisions, /^## Active Decisions$/m, /^## (?!Active)/m)));
   assert.deepStrictEqual(hits, []);
 });
 
-check('the earlier model mapping is kept in decisions.md as a superseded entry, not erased', () => {
+check('historical decisions are preserved, not rewritten as current policy', () => {
   const decisions = read('.squad/decisions.md');
   const active = section(decisions, /^## Active Decisions$/m, /^## (?!Active)/m);
+  assert.match(active, /^### 2026-10-19: .*lead on the executor tier/m);
+  assert.match(active, /`lead` runs `claude-sonnet-5\.5`/);
   assert.match(active, /^### 2026-10-09: .*gpt-6\.1-sol.*claude-sonnet-5\.5.*claude-haiku-5\.5/m);
   assert.match(active, /\*\*Supersedes:\*\*/);
   const superseded = section(decisions, /^## Superseded Decisions$/m, /^## (?!Superseded)/m);
